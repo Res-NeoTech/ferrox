@@ -1,4 +1,6 @@
-# Minimal working compose file
+# Minimal working ferrox.yml file
+
+# This is an example file! You need to create your own `ferrox.yml` file to make sure this config is used.
 
 server:
   # These ports are default ones if you don't precise them
@@ -7,7 +9,7 @@ server:
   addr: 0.0.0.0
   # Optional: the default timeout is 10
   timeout: 5
-  # Optional: router preset: static for classic static file website or spa for apps that use client-side routing (React, Vue.js, Angular, etc.)
+  # Optional: router preset: `static` for classic static file website or `spa` for apps that use client-side routing (React Router, Vue Router, etc.)
   router: static
   # Enable directory indexing
   index: true
@@ -17,7 +19,7 @@ paths:
   serve_dir: www
   log_dir: logs
 
-# Optional: default headers that will be sent everytime
+# Optional: default headers that will be sent everytime. 
 headers:
   X-Content-Type-Options: nosniff
   X-Frame-Options: DENY

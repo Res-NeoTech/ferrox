@@ -141,13 +141,12 @@ pub async fn serve_http_redirect(config: Arc<Config>) {
 
                 let clean_host = host.split(':').next().unwrap_or(host);
 
-                let redirect_response = Response::redirect(
+                let mut redirect_response = Response::redirect(
                     "301 Moved Permanently",
                     &format!("https://{}{}{}", clean_host, https_port_str, request.target),
                 );
 
-                match redirect_response
-                    .write_headers(&mut stream, &task_config, "close")
+                match send_response(&mut stream, &mut redirect_response, &task_config, "close")
                     .await
                 {
                     Ok(()) => (),
@@ -282,13 +281,9 @@ where
                 )
                 .await;
 
-                let error_res = Response::error("400", "Bad Request");
-                error_res
-                    .write_headers(&mut stream, &config, "close")
-                    .await?;
-                if let Body::Bytes(b) = error_res.body {
-                    let _ = stream.write_all(&b).await;
-                }
+                let mut error_res = Response::error("400", "Bad Request");
+
+                send_response(&mut stream, &mut error_res, &config, "close").await?;
 
                 break;
             }
@@ -324,23 +319,43 @@ where
             }
         };
 
-        response
-            .write_headers(&mut stream, &config, connection_type)
-            .await?;
-
-        match &mut response.body {
-            Body::Bytes(bytes) => {
-                stream.write_all(bytes).await?;
-            }
-            Body::File(file) => {
-                tokio::io::copy(file, &mut stream).await?;
-            }
-        }
+        send_response(&mut stream, &mut response, &config, connection_type).await?;
 
         logger::access(&config, &request, &response, peer_ip, local_ip).await;
 
         if should_close {
             break;
+        }
+    }
+
+    Ok(())
+}
+
+/// Writes the response headers followed by its body (in-memory bytes or a streamed file).
+///
+/// # Arguments
+///
+/// * `stream` - The client stream to write to.
+/// * `response` - The response to send; mutable because file bodies are read while streaming.
+/// * `config` - Server configuration, used for global headers and the keep-alive timeout.
+/// * `connection` - Value of the `Connection` header: `"close"` or `"keep-alive"`.
+async fn send_response<S>(
+    stream: &mut S,
+    response: &mut Response,
+    config: &Config,
+    connection: &str,
+) -> std::io::Result<()>
+where
+    S: tokio::io::AsyncWrite + Unpin,
+{
+    response.write_headers(stream, config, connection).await?;
+
+    match &mut response.body {
+        Body::Bytes(bytes) => {
+            stream.write_all(bytes).await?;
+        }
+        Body::File(file) => {
+            tokio::io::copy(file, stream).await?;
         }
     }
 
